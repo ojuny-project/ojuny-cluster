@@ -1,0 +1,4 @@
+{ ... }:
+{
+  ojuny.cluster.node.services = [ ];
+}

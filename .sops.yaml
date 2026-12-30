@@ -1,0 +1,3 @@
+# SOPS creation rules for the cluster.
+# The bespoke webUI writes per-user and per-master age recipients here.
+creation_rules: []
