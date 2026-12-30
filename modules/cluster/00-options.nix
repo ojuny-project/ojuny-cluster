@@ -103,6 +103,11 @@
             default = "${config.ojuny.cluster.stateDir}/ui";
             description = "WebUI state directory.";
           };
+          themeFile = lib.mkOption {
+            type = lib.types.str;
+            default = "/etc/ojuny-cluster/theme.json";
+            description = "Optional base16 theme JSON file (Stylix palette).";
+          };
         };
 
         replication = {

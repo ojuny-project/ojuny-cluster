@@ -26,7 +26,7 @@ chmod -R u+w "$tmp/flake"
 
 port=${GUI_BROWSER_PORT:-18993}
 log="$tmp/server.log"
-"$gui" run --flake "$tmp/flake" --port "$port" --bind 127.0.0.1 --state-dir "$tmp/state" >"$log" 2>&1 &
+"$gui" run --flake "$tmp/flake" --port "$port" --bind 127.0.0.1 --state-dir "$tmp/state" --no-open >"$log" 2>&1 &
 pid=$!
 
 token=""

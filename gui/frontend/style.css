@@ -1,13 +1,29 @@
 :root {
-  --bg: #11131a;
-  --panel: #1a1e29;
-  --panel-2: #222838;
-  --border: #343c52;
-  --text: #e6ebf5;
-  --muted: #98a3ba;
-  --accent: #7aa2f7;
-  --danger: #f7768e;
-  --ok: #9ece6a;
+  --base00: #161616;
+  --base01: #262626;
+  --base02: #393939;
+  --base03: #525252;
+  --base04: #dde1e6;
+  --base05: #f2f4f8;
+  --base06: #ffffff;
+  --base07: #08bdba;
+  --base08: #ff7eb6;
+  --base09: #ee5396;
+  --base0A: #ff7eb6;
+  --base0B: #42be65;
+  --base0C: #3ddbd9;
+  --base0D: #4589ff;
+  --base0E: #be95ff;
+  --base0F: #ff7eb6;
+  --bg: var(--base00);
+  --panel: var(--base01);
+  --panel-2: var(--base02);
+  --border: var(--base03);
+  --text: var(--base05);
+  --muted: var(--base04);
+  --accent: var(--base0D);
+  --danger: var(--base08);
+  --ok: var(--base0B);
 }
 * { box-sizing: border-box; }
 body {
@@ -26,7 +42,7 @@ button, input, textarea, select {
 }
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
-button.primary { background: #2d4a7a; border-color: var(--accent); }
+button.primary { background: var(--base02); border-color: var(--accent); }
 button.danger { border-color: var(--danger); color: var(--danger); }
 a { color: var(--accent); }
 .topbar {
@@ -41,7 +57,7 @@ a { color: var(--accent); }
 .brand { font-weight: 700; margin-right: 12px; }
 .topbar .spacer { flex: 1; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.tabs button.active { background: #2d4a7a; border-color: var(--accent); }
+.tabs button.active { background: var(--base02); border-color: var(--accent); }
 .content { padding: 14px; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 .row { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
@@ -61,7 +77,7 @@ a { color: var(--accent); }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: #1e2638;
+  background: var(--base01);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 2px 7px;
@@ -77,7 +93,7 @@ a { color: var(--accent); }
 .field label { color: var(--muted); font-size: 12px; }
 .field input, .field textarea, .field select { width: 100%; }
 textarea { min-height: 150px; font-family: ui-monospace, monospace; }
-pre { white-space: pre-wrap; background: #0c0f15; border: 1px solid var(--border); border-radius: 6px; padding: 8px; max-height: 360px; overflow: auto; }
+pre { white-space: pre-wrap; background: var(--base00); border: 1px solid var(--border); border-radius: 6px; padding: 8px; max-height: 360px; overflow: auto; }
 .login { max-width: 380px; margin: 12vh auto; }
 .modal {
   position: fixed;

@@ -16,6 +16,18 @@ const state = {
 
 const views = ["cluster", "nodes", "users", "shares", "services", "secrets", "networking"];
 
+async function applyTheme() {
+  try {
+    const theme = await fetch("/api/theme").then((response) => response.json());
+    for (const key of [
+      "base00", "base01", "base02", "base03", "base04", "base05", "base06", "base07",
+      "base08", "base09", "base0A", "base0B", "base0C", "base0D", "base0E", "base0F",
+    ]) {
+      if (theme[key]) document.documentElement.style.setProperty(`--${key}`, theme[key]);
+    }
+  } catch {}
+}
+
 function esc(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -113,8 +125,20 @@ async function refresh() {
 function startEvents() {
   if (state.events) state.events.close();
   state.events = new EventSource("/api/events");
-  state.events.onmessage = async () => {
-    try { state.jobs = await api("/api/jobs"); render(); } catch {}
+  state.events.onmessage = async (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (data.type === "frontend-reload") {
+        location.reload();
+        return;
+      }
+      if (data.type === "save" || data.type === "provision") {
+        await refresh();
+      } else {
+        state.jobs = await api("/api/jobs");
+        render();
+      }
+    } catch {}
   };
 }
 
@@ -900,6 +924,7 @@ function render() {
 }
 
 async function boot() {
+  await applyTheme();
   const params = new URLSearchParams(location.search);
   let session = await fetch("/api/session").then((r) => r.json());
   state.mode = session.mode;

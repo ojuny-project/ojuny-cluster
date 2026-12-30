@@ -19,6 +19,7 @@
           pkgs.bash
           pkgs.iputils
           pkgs.nixd
+          pkgs.xdg-utils
         ]
         ++ lib.optional (pkgs ? pamtester) pkgs.pamtester
       );

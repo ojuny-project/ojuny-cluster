@@ -14,8 +14,23 @@ frontend. It is packaged twice:
 
 ```console
 nix run .# -- --flake .
-nix run .#ojuny-cluster-gui-run -- --flake ./fixture --node ojuny
+nix run .#ojuny-cluster-gui-run -- --flake ./fixture --node node-01
 ```
+
+In run mode the server prints the token URL and opens it with `xdg-open` (or
+`gio open`) when `DISPLAY` or `WAYLAND_DISPLAY` is set. Pass `--no-open` to keep
+it headless. Flake files are rescanned on every API refresh, so changes made in
+the browser or externally appear after reload/refresh.
+
+Frontend live preview: in run mode, the server searches the working directory,
+its ancestors and the flake path ancestors for `gui/frontend/` and serves
+`index.html`, `app.js` and `style.css` directly from that directory instead of
+the embedded copies; startup prints either `live frontend <path>` or
+`embedded frontend`. Pass `--frontend-dir <path>` or set
+`OJUNY_CLUSTER_FRONTEND_DIR` to override it. The SSE stream watches those files
+and sends `frontend-reload`; the open page reloads automatically after each
+edit, so `nix run .#` from the repository gives live frontend edits without
+rebuilding the package.
 
 ## Layout
 
@@ -51,6 +66,16 @@ Session mutations require the session CSRF token and reject cross-origin
 failures. Jobs list persists in `<state-dir>/jobs.json`; audit entries append
 to `<state-dir>/audit.log`. Save opens the staged diff and requires explicit
 confirmation before writing.
+
+## Theme
+
+The default base16 palette is oxocarbon dark (the cluster variant default).
+`GET /api/theme` serves the palette and the browser applies it as CSS custom
+properties. `--theme-file` or `OJUNY_CLUSTER_THEME_FILE` selects a JSON file
+containing `base00` through `base0F`. When Stylix is enabled in the node's
+NixOS configuration, `modules/gui/00-service.nix` writes
+`/etc/ojuny-cluster/theme.json` from `config.lib.stylix.colors`, and the
+installed service passes that file to the GUI.
 
 ## Checks
 

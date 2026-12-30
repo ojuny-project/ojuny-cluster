@@ -26,6 +26,94 @@ struct Config {
     pam_service: String,
     state_dir: PathBuf,
     selected_node: String,
+    frontend_dir: Option<PathBuf>,
+    theme_file: Option<PathBuf>,
+}
+
+fn default_theme() -> Json {
+    let mut theme = Json::obj();
+    theme.set("name", Json::s("oxocarbon-dark"));
+    for (key, value) in [
+        ("base00", "#161616"),
+        ("base01", "#262626"),
+        ("base02", "#393939"),
+        ("base03", "#525252"),
+        ("base04", "#dde1e6"),
+        ("base05", "#f2f4f8"),
+        ("base06", "#ffffff"),
+        ("base07", "#08bdba"),
+        ("base08", "#ff7eb6"),
+        ("base09", "#ee5396"),
+        ("base0A", "#ff7eb6"),
+        ("base0B", "#42be65"),
+        ("base0C", "#3ddbd9"),
+        ("base0D", "#4589ff"),
+        ("base0E", "#be95ff"),
+        ("base0F", "#ff7eb6"),
+    ] {
+        theme.set(key, Json::s(value));
+    }
+    theme
+}
+
+fn load_theme(cfg: &Config) -> Json {
+    if let Some(path) = &cfg.theme_file {
+        if let Ok(text) = fs::read_to_string(path) {
+            if let Ok(value) = parse(&text) {
+                if value.get("base00").is_some() {
+                    let mut theme = Json::obj();
+                    if let Some(name) = value.get("name").and_then(|v| v.as_str()) {
+                        theme.set("name", Json::s(name));
+                    } else {
+                        theme.set("name", Json::s("stylix"));
+                    }
+                    for key in [
+                        "base00", "base01", "base02", "base03", "base04", "base05", "base06", "base07",
+                        "base08", "base09", "base0A", "base0B", "base0C", "base0D", "base0E", "base0F",
+                    ] {
+                        if let Some(color) = value.get(key).and_then(|v| v.as_str()) {
+                            let normalized = if color.starts_with('#') {
+                                color.to_string()
+                            } else {
+                                format!("#{}", color)
+                            };
+                            theme.set(key, Json::s(&normalized));
+                        }
+                    }
+                    return theme;
+                }
+            }
+        }
+    }
+    default_theme()
+}
+
+fn frontend_content(cfg: &Config, name: &str, fallback: &str) -> String {
+    if let Some(dir) = &cfg.frontend_dir {
+        if let Ok(bytes) = fs::read(dir.join(name)) {
+            return String::from_utf8_lossy(&bytes).to_string();
+        }
+    }
+    fallback.to_string()
+}
+
+fn frontend_signature(dir: &Option<PathBuf>) -> u128 {
+    let Some(dir) = dir else {
+        return 0;
+    };
+    let mut signature = 0u128;
+    for name in ["index.html", "app.js", "style.css"] {
+        if let Ok(metadata) = fs::metadata(dir.join(name)) {
+            let modified = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0);
+            signature = signature.wrapping_add(modified).wrapping_add(metadata.len() as u128);
+        }
+    }
+    signature
 }
 
 #[derive(Clone)]
@@ -577,15 +665,18 @@ fn stage_node_components(state: &AppState, sid: &str, name: &str, body: &Json) -
 fn handle_request(state: &Arc<AppState>, stream: &mut TcpStream, req: Request) {
     let path = req.path.clone();
     if req.method == "GET" && path == "/" {
-        respond(stream, 200, "text/html; charset=utf-8", INDEX_HTML, &[]);
+        let content = frontend_content(&state.cfg, "index.html", INDEX_HTML);
+        respond(stream, 200, "text/html; charset=utf-8", &content, &[]);
         return;
     }
     if req.method == "GET" && path == "/app.js" {
-        respond(stream, 200, "application/javascript", APP_JS, &[]);
+        let content = frontend_content(&state.cfg, "app.js", APP_JS);
+        respond(stream, 200, "application/javascript", &content, &[]);
         return;
     }
     if req.method == "GET" && path == "/style.css" {
-        respond(stream, 200, "text/css", STYLE_CSS, &[]);
+        let content = frontend_content(&state.cfg, "style.css", STYLE_CSS);
+        respond(stream, 200, "text/css", &content, &[]);
         return;
     }
     if req.method == "GET" && path == "/codemirror.js" {
@@ -606,6 +697,11 @@ fn handle_request(state: &Arc<AppState>, stream: &mut TcpStream, req: Request) {
             }
         }
         respond_json(stream, 404, &error_json("codemirror not available"), &[]);
+        return;
+    }
+
+    if path == "/api/theme" && req.method == "GET" {
+        respond_json(stream, 200, &load_theme(&state.cfg), &[]);
         return;
     }
 
@@ -1558,6 +1654,7 @@ fn handle_request(state: &Arc<AppState>, stream: &mut TcpStream, req: Request) {
         let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n";
         let _ = stream.write_all(head.as_bytes());
         let mut last = 0usize;
+        let mut last_signature = frontend_signature(&state.cfg.frontend_dir);
         loop {
             let events = state.events.lock().unwrap().clone();
             for event in events.iter().skip(last) {
@@ -1567,6 +1664,14 @@ fn handle_request(state: &Arc<AppState>, stream: &mut TcpStream, req: Request) {
                 }
             }
             last = events.len();
+            let signature = frontend_signature(&state.cfg.frontend_dir);
+            if signature != last_signature {
+                last_signature = signature;
+                let line = "data: {\"type\":\"frontend-reload\"}\n\n";
+                if stream.write_all(line.as_bytes()).is_err() {
+                    return;
+                }
+            }
             let _ = stream.flush();
             thread::sleep(Duration::from_millis(1000));
         }
@@ -1768,6 +1873,9 @@ fn main() {
     let mut pam_service = "ojuny-cluster".to_string();
     let mut state_dir = PathBuf::from("/var/lib/ojuny-cluster/ui");
     let mut selected_node = String::new();
+    let mut open_browser = true;
+    let mut frontend_dir = std::env::var_os("OJUNY_CLUSTER_FRONTEND_DIR").map(PathBuf::from);
+    let mut theme_file = std::env::var_os("OJUNY_CLUSTER_THEME_FILE").map(PathBuf::from);
     let mut i = 0;
     while i < args.len() {
         let arg = &args[i];
@@ -1780,6 +1888,9 @@ fn main() {
             "--pam-service" => { pam_service = next; i += 2; }
             "--state-dir" => { state_dir = PathBuf::from(&next); i += 2; }
             "--node" => { selected_node = next; i += 2; }
+            "--frontend-dir" => { frontend_dir = Some(PathBuf::from(&next)); i += 2; }
+            "--theme-file" => { theme_file = Some(PathBuf::from(&next)); i += 2; }
+            "--no-open" => { open_browser = false; i += 1; }
             _ => { i += 1; }
         }
     }
@@ -1793,6 +1904,39 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if frontend_dir.is_none() && mode == "run" {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Ok(cwd) = std::env::current_dir() {
+            let mut dir = cwd.clone();
+            loop {
+                candidates.push(dir.join("gui").join("frontend"));
+                match dir.parent() {
+                    Some(parent) => dir = parent.to_path_buf(),
+                    None => break,
+                }
+            }
+        }
+        let mut dir = repo.root.clone();
+        loop {
+            candidates.push(dir.join("gui").join("frontend"));
+            match dir.parent() {
+                Some(parent) => dir = parent.to_path_buf(),
+                None => break,
+            }
+        }
+        for candidate in candidates {
+            if candidate.join("app.js").is_file() && candidate.join("index.html").is_file() {
+                frontend_dir = Some(candidate);
+                break;
+            }
+        }
+    }
+    if mode == "run" {
+        match &frontend_dir {
+            Some(dir) => println!("ojuny-cluster-gui: live frontend {}", dir.display()),
+            None => println!("ojuny-cluster-gui: embedded frontend"),
+        }
+    }
     let cfg = Config {
         mode: mode.clone(),
         flake: repo.root.clone(),
@@ -1802,6 +1946,8 @@ fn main() {
         pam_service,
         state_dir,
         selected_node,
+        frontend_dir,
+        theme_file,
     };
     let _ = fs::create_dir_all(&cfg.state_dir);
     let mut loaded_jobs = fs::read_to_string(cfg.state_dir.join("jobs.json"))
@@ -1844,12 +1990,30 @@ fn main() {
         }
     };
     let address = listener.local_addr().map(|a| a.to_string()).unwrap_or_else(|_| format!("{}:{}", bind, port));
+    let browser_url = format!("http://{}/?token={}", address, token);
     if mode == "run" {
-        println!("ojuny-cluster-gui: editing {} at http://{}/?token={}", state.cfg.flake.display(), address, token);
+        println!("ojuny-cluster-gui: editing {} at {}", state.cfg.flake.display(), browser_url);
     } else {
         println!("ojuny-cluster-gui: serving {} at http://{}", state.cfg.flake.display(), address);
     }
     let _ = std::io::stdout().flush();
+    if mode == "run"
+        && open_browser
+        && (std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some())
+    {
+        let opened = Command::new("xdg-open")
+            .arg(&browser_url)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        if opened.is_err() {
+            let _ = Command::new("gio")
+                .args(["open", &browser_url])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+    }
     for incoming in listener.incoming() {
         let mut stream = match incoming {
             Ok(stream) => stream,
