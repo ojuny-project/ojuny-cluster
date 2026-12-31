@@ -30,6 +30,84 @@ if [ -z "$node_dir" ]; then
 fi
 node=$(basename "$node_dir")
 out="$node_dir/hardware.nix"
+normalize_hardware() {
+  local target_root="$1"
+  local hardware="$2"
+  python3 - "$target_root" "$hardware" <<'PY'
+import os
+import re
+import subprocess
+import sys
+
+target_root = sys.argv[1] or "/"
+hardware = sys.argv[2]
+if target_root == "/":
+    sys.stdout.write(hardware)
+    sys.exit(0)
+
+
+def command_output(command):
+    result = subprocess.run(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    if result.returncode != 0:
+        return ""
+    return result.stdout.strip()
+
+
+def device_uuid(device):
+    if not device or device.startswith("none"):
+        return ""
+    source = device.split("[", 1)[0]
+    return command_output(["blkid", "-c", "/dev/null", "-s", "UUID", "-o", "value", source])
+
+
+for mount in re.findall(r'fileSystems\."([^"]+)"\s*=\s*\{', hardware):
+    mount_path = target_root if mount == "/" else os.path.join(target_root, mount.lstrip("/"))
+    source = command_output(["findmnt", "-n", "-o", "SOURCE", "--target", mount_path])
+    uuid = device_uuid(source)
+    if not uuid:
+        continue
+    pattern = r'(fileSystems\."' + re.escape(mount) + r'"\s*=\s*\{[^}]*?device\s*=\s*")[^"]+(")'
+    hardware = re.sub(
+        pattern,
+        lambda match: match.group(1) + "/dev/disk/by-uuid/" + uuid + match.group(2),
+        hardware,
+        count=1,
+        flags=re.DOTALL,
+    )
+
+swaps = []
+try:
+    with open("/proc/swaps", encoding="utf-8") as handle:
+        next(handle, None)
+        for line in handle:
+            device = line.split()[0]
+            if not device.startswith("/dev/") or device.startswith("/dev/zram"):
+                continue
+            uuid = device_uuid(device)
+            if uuid and uuid not in swaps:
+                swaps.append(uuid)
+except OSError:
+    pass
+if swaps:
+    swap_block = "  swapDevices = [\n" + "\n".join(
+        '    { device = "/dev/disk/by-uuid/{}"; }'.format(uuid) for uuid in swaps
+    ) + "\n  ];"
+    hardware = re.sub(
+        r"  swapDevices\s*=\s*\[.*?\];",
+        swap_block,
+        hardware,
+        count=1,
+        flags=re.DOTALL,
+    )
+sys.stdout.write(hardware)
+PY
+}
+
 if [ -e "$out" ] && [ "$force" -ne 1 ]; then
   echo "generate-hw: refusing to overwrite $out (pass --force)" >&2
   exit 1
@@ -49,6 +127,7 @@ elif [ -f /etc/nixos/hardware-configuration.nix ]; then
 else
   raw=$(nixos-generate-config --show-hardware-config)
 fi
+raw="$(normalize_hardware "${target_root:-/}" "$raw")"
 
 if [ -z "$bootloader" ]; then
   if [ -d /sys/firmware/efi ]; then

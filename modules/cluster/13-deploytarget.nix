@@ -12,6 +12,8 @@
           pkgs.nixos-install-tools
           pkgs.gnutar
           pkgs.gzip
+          pkgs.python3
+          pkgs.util-linux
         ];
         text = builtins.readFile ../../scripts/provision-agent.sh;
       };
