@@ -23,6 +23,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    vgit = {
+      url = "github:ojuny-project/vgit";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     gerbil = {
       url = "github:fosrl/gerbil";
       flake = false;
