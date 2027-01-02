@@ -117,6 +117,7 @@ def update_configuration(root, values):
         "i18n.defaultLocale": values.get("locale"),
         "console.keyMap": values.get("keymap"),
         "ojuny.repoPath": values.get("repo_path"),
+        "ojuny.flakeUpstream": values.get("upstream_url"),
     }
     for option, value in replacements.items():
         if not value:
@@ -137,6 +138,7 @@ def configure(args, root):
             "locale": args.locale,
             "keymap": args.keymap,
             "repo_path": args.clone_relative,
+            "upstream_url": args.upstream_url,
         },
     )
     users_path = root / "modules" / "pages" / "01-users.nix"
@@ -166,6 +168,11 @@ def main():
     parser.add_argument("--keymap", default=None)
     parser.add_argument("--state-version", default="26.11")
     parser.add_argument("--clone-relative", default="repos/nix-flake")
+    parser.add_argument(
+        "--upstream-url",
+        default=None,
+        help="Template upstream URL written to ojuny.flakeUpstream when a configuration module is created.",
+    )
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--non-interactive", action="store_true")
     parser.add_argument("--select", default=None)

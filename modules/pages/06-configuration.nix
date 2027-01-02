@@ -10,12 +10,18 @@
 { self, ... }:
 {
   flake.modules.nixos.system-configuration =
-    { lib, ... }:
+    { lib, config, ... }:
     {
       options.ojuny.repoPath = lib.mkOption {
         type = lib.types.str;
         default = "repos/nix-flake";
         description = "Path to the installed flake, relative to the primary user's home or absolute.";
+      };
+
+      options.ojuny.flakeUpstream = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Upstream repository URL declared by this template. Projected to /etc/ojuny/flake-upstream when non-empty; every template sets its own value in its generated configuration module.";
       };
 
       options.ojuny.primaryUser = lib.mkOption {
@@ -35,6 +41,13 @@
         console.keyMap = "us";
         /* @option widget = "text"; label = "Repository path"; group = "Paths"; advanced = true; */
         ojuny.repoPath = "repos/nix-flake";
+
+        ojuny.flakeUpstream = "https://github.com/ojuny-project/ojuny-cluster";
+
+        environment.etc."ojuny/flake-upstream" = lib.mkIf (config.ojuny.flakeUpstream != "") {
+          text = config.ojuny.flakeUpstream + "\n";
+          mode = "0644";
+        };
 
         system.stateVersion = "26.11";
         system.nixos.distroName = "Ojuny";
